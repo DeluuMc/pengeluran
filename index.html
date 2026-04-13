@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catatan Pengeluaran Harian</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        :root { --primary: #2563eb; --danger: #dc2626; --bg: #f8fafc; }
+        body { font-family: system-ui, sans-serif; background: var(--bg); padding: 20px; color: #1e293b; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 20px; }
+        input, select, button { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+        button { cursor: pointer; transition: 0.2s; font-weight: 600; }
+        .btn-add { background: var(--primary); color: white; border: none; }
+        .btn-add:hover { background: #1d4ed8; }
+        .btn-export { background: #059669; color: white; border: none; margin-top: 10px; width: 100%; }
+        .summary-card { background: #eff6ff; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; justify-content: space-around; text-align: center; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #e2e8f0; }
+        .delete-btn { color: var(--danger); border: none; background: none; font-size: 18px; }
+        canvas { margin-top: 30px; max-height: 300px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>💰 Catat Pengeluaranku</h2>
+    
+    <!-- Form Input -->
+    <div class="grid">
+        <input type="date" id="date">
+        <input type="text" id="desc" placeholder="Keterangan (mis: Bakso)">
+        <select id="category">
+            <option value="Makanan">Makanan</option>
+            <option value="Transport">Transport</option>
+            <option value="Belanja">Belanja</option>
+            <option value="Kesehatan">Kesehatan</option>
+            <option value="Hiburan">Hiburan</option>
+            <option value="Tagihan">Tagihan</option>
+            <option value="Lainnya">Lainnya</option>
+        </select>
+        <input type="number" id="amount" placeholder="Jumlah (Rp)">
+        <button class="btn-add" onclick="addData()">Tambah</button>
+    </div>
+
+    <!-- Ringkasan -->
+    <div class="summary-card">
+        <div><small>Total Bulan Ini</small><div id="totalExp" style="font-weight:bold; color:var(--primary)">Rp 0</div></div>
+        <div><small>Transaksi</small><div id="totalCount" style="font-weight:bold">0</div></div>
+    </div>
+
+    <!-- Tabel Data -->
+    <table id="expenseTable">
+        <thead>
+            <tr>
+                <th>Tanggal</th>
+                <th>Kategori</th>
+                <th>Keterangan</th>
+                <th>Jumlah</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+    </table>
+
+    <canvas id="myChart"></canvas>
+    
+    <!-- Tombol Simpan Permanen -->
+    <button class="btn-export" onclick="exportCSV()">📥 Download Laporan (CSV/Excel)</button>
+</div>
+
+<script>
+    // 1. MODUL PENYIMPANAN (LocalStorage)
+    // Mengambil data saat aplikasi dibuka, jika kosong buat array baru []
+    let expenses = JSON.parse(localStorage.getItem('myExpenses')) || [];
+    let myChart;
+
+    function init() {
+        document.getElementById('date').valueAsDate = new Date();
+        renderData();
+    }
+
+    function addData() {
+        const date = document.getElementById('date').value;
+        const desc = document.getElementById('desc').value;
+        const category = document.getElementById('category').value;
+        const amount = parseInt(document.getElementById('amount').value);
+
+        if (!desc || !amount) return alert("Isi semua data ya!");
+
+        expenses.push({ id: Date.now(), date, desc, category, amount });
+        
+        // Simpan ke LocalStorage setiap ada data baru
+        saveToLocal();
+        
+        renderData();
+        clearInput();
+    }
+
+    function saveToLocal() {
+        localStorage.setItem('myExpenses', JSON.stringify(expenses));
+    }
+
+    function deleteData(id) {
+        expenses = expenses.filter(item => item.id !== id);
+        saveToLocal();
+        renderData();
+    }
+
+    function renderData() {
+        const tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '';
+        let total = 0;
+
+        expenses.sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(item => {
+            total += item.amount;
+            tbody.innerHTML += `
+                <tr>
+                    <td>${item.date}</td>
+                    <td><small>${item.category}</small></td>
+                    <td>${item.desc}</td>
+                    <td>Rp ${item.amount.toLocaleString()}</td>
+                    <td><button class="delete-btn" onclick="deleteData(${item.id})">×</button></td>
+                </tr>
+            `;
+        });
+
+        document.getElementById('totalExp').innerText = `Rp ${total.toLocaleString()}`;
+        document.getElementById('totalCount').innerText = expenses.length;
+        updateChart();
+    }
+
+    // 2. MODUL EKSPOR (Download File)
+    function exportCSV() {
+        if (expenses.length === 0) return alert("Belum ada data untuk diunduh");
+        
+        let csvContent = "data:text/csv;charset=utf-8,Tanggal,Kategori,Keterangan,Jumlah\n";
+        expenses.forEach(row => {
+            csvContent += `${row.date},${row.category},${row.desc},${row.amount}\n`;
+        });
+
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "Laporan_Pengeluaran.csv");
+        document.body.appendChild(link);
+        link.click();
+    }
+
+    function clearInput() {
+        document.getElementById('desc').value = '';
+        document.getElementById('amount').value = '';
+    }
+
+    function updateChart() {
+        const ctx = document.getElementById('myChart').getContext('2d');
+        const cats = [...new Set(expenses.map(item => item.category))];
+        const data = cats.map(c => expenses.filter(i => i.category === c).reduce((a, b) => a + b.amount, 0));
+
+        if (myChart) myChart.destroy();
+        myChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: cats,
+                datasets: [{ label: 'Pengeluaran per Kategori', data: data, backgroundColor: '#2563eb' }]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    }
+
+    init();
+</script>
+
+</body>
+</html>
